@@ -8,7 +8,7 @@ version = "0.0.1"
 dependencies = [
     "numpy==1.26.4",
     "einops",
-    "pyrealsense2",
+    # "pyrealsense2",  # disabled - no aarch64 wheel; only used for realsense live demo
     "evo",
     "natsort",
     # "torchcodec==0.1",

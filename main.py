@@ -21,8 +21,19 @@ from mast3r_slam.mast3r_utils import (
 )
 from mast3r_slam.multiprocess_utils import new_queue, try_get_msg
 from mast3r_slam.tracker import FrameTracker
-from mast3r_slam.visualization import WindowMsg, run_visualization
 import torch.multiprocessing as mp
+import dataclasses
+
+
+# Local stub mirroring mast3r_slam.visualization.WindowMsg so headless mode
+# does not require in3d/imgui GUI deps. Real WindowMsg is imported lazily
+# below only when --no-viz is False.
+@dataclasses.dataclass
+class WindowMsg:
+    is_terminated: bool = False
+    is_paused: bool = False
+    next: bool = False
+    C_conf_threshold: float = 1.5
 
 
 def relocalization(frame, keyframes, factor_graph, retrieval_database):
@@ -187,6 +198,7 @@ if __name__ == "__main__":
     states = SharedStates(manager, h, w)
 
     if not args.no_viz:
+        from mast3r_slam.visualization import WindowMsg as _WindowMsg, run_visualization  # noqa: F401
         viz = mp.Process(
             target=run_visualization,
             args=(config, states, keyframes, main2viz, viz2main),

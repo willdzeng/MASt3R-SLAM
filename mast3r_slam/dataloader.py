@@ -4,7 +4,10 @@ import cv2
 from natsort import natsorted
 import numpy as np
 import torch
-import pyrealsense2 as rs
+try:
+    import pyrealsense2 as rs
+except ImportError:
+    rs = None  # Realsense live demo disabled; folder/MP4 datasets still work.
 import yaml
 
 from mast3r_slam.mast3r_utils import resize_img
@@ -270,7 +273,10 @@ class RGBFiles(MonocularDataset):
         super().__init__()
         self.use_calibration = False
         self.dataset_path = pathlib.Path(dataset_path)
-        self.rgb_files = natsorted(list((self.dataset_path).glob("*.png")))
+        self.rgb_files = natsorted(
+            list((self.dataset_path).glob("*.png"))
+            + list((self.dataset_path).glob("*.jpg"))
+        )
         self.timestamps = np.arange(0, len(self.rgb_files)).astype(self.dtype) / 30.0
 
 
