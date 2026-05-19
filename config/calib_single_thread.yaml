@@ -1,0 +1,9 @@
+inherit: "config/base.yaml"
+
+# Calibrated mode + single-thread (no torch.multiprocessing).
+# Avoids the shared-CUDA-tensor KeyError (upstream issue #21) on
+# multi-hour runs / shared GPU. Slower but reliable.
+use_calib: True
+single_thread: True
+dataset:
+  subsample: 2

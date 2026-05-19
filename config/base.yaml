@@ -56,3 +56,10 @@ retrieval:
 reloc:
   min_match_frac: 0.3
   strict: True
+  # If RELOC fails to recover for this many consecutive frames, force a hard
+  # re-init: treat the current frame as a new Mode.INIT keyframe. Existing
+  # keyframes are kept (so the retrieval index can still re-glue segments via
+  # loop closure later), but the new INIT keyframe starts a new world-frame
+  # segment. The break point is appended to `segments.txt` next to frames.txt.
+  # Set 0 to disable (upstream behavior: stay in RELOC forever).
+  max_consecutive_failures: 30

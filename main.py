@@ -242,6 +242,15 @@ if __name__ == "__main__":
 
     frames = []
 
+    # Consecutive RELOC failure counter -> hard re-init after threshold.
+    # Disabled if reloc.max_consecutive_failures == 0.
+    consec_reloc = 0
+    reinit_threshold = config["reloc"].get("max_consecutive_failures", 0)
+    # Keyframe indices where a new world-frame segment starts (post-reinit).
+    # First segment implicitly starts at keyframe 0; this list holds the
+    # subsequent break points.
+    segment_breaks = []
+
     while True:
         mode = states.get_mode()
         msg = try_get_msg(viz2main)
@@ -303,6 +312,40 @@ if __name__ == "__main__":
                         break
                 time.sleep(0.01)
 
+            # After backend has processed this reloc attempt, check whether
+            # we're still stuck. If yes, count it; if no, the backend already
+            # flipped mode to TRACKING.
+            post_mode = states.get_mode()
+            if post_mode == Mode.RELOC:
+                consec_reloc += 1
+                if reinit_threshold > 0 and consec_reloc >= reinit_threshold:
+                    print(
+                        f"[reinit] {consec_reloc} consecutive RELOC failures "
+                        f"at frame {i}; forcing Mode.INIT (segment break)."
+                    )
+                    # Reset pointmap-derived state on the frame so the next
+                    # iteration's INIT branch re-runs mast3r_inference_mono
+                    # against a clean canvas. The frame's existing T_WC is
+                    # used as the new segment's identity by INIT logic.
+                    frame.T_WC = lietorch.Sim3.Identity(1, device=device)
+                    states.set_frame(frame)
+                    states.set_mode(Mode.INIT)
+                    # Drain any leftover reloc tokens so the backend doesn't
+                    # process them against the new segment.
+                    with states.lock:
+                        states.reloc_sem.value = 0
+                    # Record break point: next keyframe added will be index
+                    # len(keyframes); record that as the segment start.
+                    segment_breaks.append((len(keyframes), int(i)))
+                    consec_reloc = 0
+                    # Skip the keyframe-add block below for this iteration;
+                    # the new INIT will run on the next iteration with the
+                    # current frame index unchanged.
+                    add_new_kf = False
+                    continue
+            else:
+                consec_reloc = 0
+
         else:
             raise Exception("Invalid mode")
 
@@ -333,6 +376,16 @@ if __name__ == "__main__":
         eval.save_keyframes(
             save_dir / "keyframes" / seq_name, dataset.timestamps, keyframes
         )
+        # Sidecar: segment breaks introduced by reloc re-init. Each line is
+        # `kf_start_idx frame_idx` for a new segment. First segment (kf 0)
+        # is implicit; only post-reinit segments are listed here.
+        if segment_breaks:
+            seg_path = save_dir / f"{seq_name}.segments.txt"
+            with seg_path.open("w") as fh:
+                fh.write("# kf_start_idx frame_idx\n")
+                for kf_idx, frame_idx in segment_breaks:
+                    fh.write(f"{kf_idx} {frame_idx}\n")
+            print(f"[reinit] {len(segment_breaks)} segment break(s) written to {seg_path}")
     if save_frames:
         savedir = pathlib.Path(f"logs/frames/{datetime_now}")
         savedir.mkdir(exist_ok=True, parents=True)
